@@ -3,11 +3,15 @@ let data = {};
 let parentConnections;
 let focusedNodeId = null;
 
+// The site root, so that images also load when the site is not hosted at the root of a domain.
+const SITE_ROOT = new URL('..', document.currentScript.src).href;
+
 const PADDING = 20;
 const PADDING_BETWEEN_COLUMNS = 10;
 const TOP_PADDING = 20;
 
 const locales = {
+    he: 'עברית',
     en: 'English',
     zh: '简体中文',
     tw: '繁體中文',
@@ -26,8 +30,13 @@ const locales = {
     vi: 'Tiếng Việt',
     br: 'Português (Brasil)',
 };
-const defaultLocale = 'en';
-let currentLocale = 'en';
+const rtlLocales = ['he'];
+const defaultLocale = 'he';
+let currentLocale = defaultLocale;
+
+function isRtl() {
+    return rtlLocales.includes(currentLocale);
+}
 
 function loadLocale(localeCode) {
     if (!Object.keys(locales).includes(localeCode)) {
@@ -36,12 +45,28 @@ function loadLocale(localeCode) {
     currentLocale = localeCode;
     loadJson('data/locales/' + localeCode + '/strings.json', function (strings) {
         data.strings = strings;
+        document.documentElement.setAttribute('lang', localeCode);
+        document.documentElement.setAttribute('dir', isRtl() ? 'rtl' : 'ltr');
+        translateStaticText();
         updatePageTitle();
         createXRefBadges();
         displayData();
         document.getElementById('localeselect').value = localeCode;
-        document.documentElement.setAttribute('lang', localeCode);
     });
+}
+
+/**
+ * Translate the texts that are hard-coded in English in the scripts and in the HTML.
+ */
+function t(text) {
+    const translations = uiStrings[currentLocale] || {};
+    return translations[text] || text;
+}
+
+function translateStaticText() {
+    for (const element of document.querySelectorAll('[data-i18n]')) {
+        element.textContent = t(element.dataset.i18n);
+    }
 }
 
 function updatePageTitle() {
@@ -109,13 +134,25 @@ function loadCiv() {
     civ(selectedCiv, tree);
     if (selectedCiv in data.civs) {
         document.getElementById('civtext').innerHTML = data.strings[data.civs[selectedCiv].help_string_id];
-        document.getElementById('civlogo').src = `/img/Civs/${selectedCiv.toLowerCase()}.png`;
+        document.getElementById('civlogo').src = `${SITE_ROOT}img/Civs/${selectedCiv.toLowerCase()}.png`;
+        updateHistoryLink(document.getElementById('civhistory'), 'Civ_' + selectedCiv);
         window.location.hash = selectedCiv;
     } else {
         document.getElementById('civtext').innerHTML = '';
         document.getElementById('civlogo').src = document.getElementById('civlogo').dataset.transparent;
     }
     hideHelp();
+}
+
+/**
+ * Point a link to the history page of an entity. The history pages exist in Hebrew only,
+ * and not for buildings.
+ */
+function updateHistoryLink(link, entityId) {
+    const prefix = document.body.dataset.historyPrefix || '';
+    const civId = 'Civ_' + document.getElementById('civselect').value;
+    link.hidden = currentLocale !== 'he' || entityId.startsWith('Building_');
+    link.href = `${SITE_ROOT}history.html?from=${prefix}${civId}#${prefix}${entityId}`;
 }
 
 function loadJson(file, callback) {
@@ -178,6 +215,7 @@ function displayHelp(caretId, helpStringId, element_height, tree_height) {
     helptextContent.innerHTML = getHelpText(name, fullId, helpStringId);
     helptextAdvancedStats.innerHTML = getAdvancedStats(name, fullId);
     styleXRefBadges(name, fullId);
+    updateHistoryLink(document.getElementById('helptext__history'), fullId.split('_').slice(0, 2).join('_'));
     positionHelptext(caret, element_height, tree_height);
     resetHighlightPath();
 }
@@ -193,8 +231,33 @@ function positionHelptext(caret, element_height, tree_height) {
     const helptext = document.getElementById('helptext');
     helptext.style.display = 'block';
     positionHelptextBelow(caret, helptext, element_height, tree_height)
-    || positionHelptextAbove(caret, helptext)
+    || positionHelptextAbove(caret, helptext, element_height)
     || positionHelptextToLeftOrRight(caret, helptext, element_height);
+}
+
+/**
+ * Get the left and right edge of the part of the tree that is on the screen. On narrow screens
+ * the tree has its full width, and the element around it is scrolled instead of the tree.
+ */
+function getVisibleRange(techtree) {
+    const box = techtree.getBoundingClientRect();
+    const offset = techtree.scrollLeft - box.left - techtree.clientLeft;
+    return {
+        left: Math.max(box.left, 0) + offset,
+        right: Math.min(box.left + techtree.clientLeft + techtree.clientWidth, window.innerWidth) + offset,
+    };
+}
+
+/**
+ * Place the help box before the caret in reading direction, but keep it inside the visible area.
+ */
+function getHelptextX(caret, helpbox, element_height) {
+    const techtree = document.getElementById('techtree');
+    if (isRtl()) {
+        const visible = getVisibleRange(techtree);
+        return Math.max(visible.left, Math.min(caret.x + element_height, visible.right - helpbox.width));
+    }
+    return Math.max(techtree.scrollLeft, caret.x - helpbox.width);
 }
 
 function positionHelptextBelow(caret, helptext, element_height, tree_height) {
@@ -204,28 +267,20 @@ function positionHelptextBelow(caret, helptext, element_height, tree_height) {
         return false;
     }
 
-    let destX = caret.x - helpbox.width;
-    let techtree = document.getElementById('techtree');
-    if (destX < 0 || destX - techtree.scrollLeft < 0) {
-        destX = techtree.scrollLeft;
-    }
+    const destX = getHelptextX(caret, helpbox, element_height);
     helptext.style.top = top + 'px';
     helptext.style.left = destX + 'px';
     return true;
 }
 
-function positionHelptextAbove(caret, helptext) {
+function positionHelptextAbove(caret, helptext, element_height) {
     let helpbox = helptext.getBoundingClientRect();
     let top = caret.y - helpbox.height + document.getElementById('root').getBoundingClientRect().top;
     if (top < 0) {
         return false;
     }
 
-    let destX = caret.x - helpbox.width;
-    let techtree = document.getElementById('techtree');
-    if (destX < 0 || destX - techtree.scrollLeft < 0) {
-        destX = techtree.scrollLeft;
-    }
+    const destX = getHelptextX(caret, helpbox, element_height);
     helptext.style.top = top + 'px';
     helptext.style.left = destX + 'px';
     return true;
@@ -234,10 +289,13 @@ function positionHelptextAbove(caret, helptext) {
 function positionHelptextToLeftOrRight(caret, helptext, element_height) {
     let helpbox = helptext.getBoundingClientRect();
     let top = 0;
-    let destX = caret.x - helpbox.width;
-    let techtree = document.getElementById('techtree');
-    if (destX < 0 || destX - techtree.scrollLeft < 0) {
-        destX = caret.x + element_height;
+    const leftX = caret.x - helpbox.width;
+    const rightX = caret.x + element_height;
+    const techtree = document.getElementById('techtree');
+    let destX = leftX < techtree.scrollLeft ? rightX : leftX;
+    if (isRtl()) {
+        const visible = getVisibleRange(techtree);
+        destX = rightX + helpbox.width <= visible.right ? rightX : Math.max(leftX, visible.left);
     }
     helptext.style.top = top + 'px';
     helptext.style.left = destX + 'px';
@@ -246,21 +304,21 @@ function positionHelptextToLeftOrRight(caret, helptext, element_height) {
 function chargeText(type) {
     switch (type) {
         case 1:
-            return 'Charge Attack:&nbsp;';
+            return t('Charge Attack') + ':&nbsp;';
         case 2:
-            return 'Charge Hit Points:&nbsp;';
+            return t('Charge Hit Points') + ':&nbsp;';
         case 3:
-            return 'Charged Area Attack:&nbsp;';
+            return t('Charged Area Attack') + ':&nbsp;';
         case 4:
-            return 'Projectile Dodging:&nbsp;';
+            return t('Projectile Dodging') + ':&nbsp;';
         case 5:
-            return 'Melee Attack Blocking:&nbsp;';
+            return t('Melee Attack Blocking') + ':&nbsp;';
         case 6:
-            return 'Charged Ranged Attack (type 1):&nbsp;';
+            return t('Charged Ranged Attack (type 1)') + ':&nbsp;';
         case 7:
-            return 'Charged Ranged Attack (type 2):&nbsp;';
+            return t('Charged Ranged Attack (type 2)') + ':&nbsp;';
         default:
-            return 'Unknown Charge:&nbsp;';
+            return t('Unknown Charge') + ':&nbsp;';
     }
 }
 
@@ -283,25 +341,30 @@ function traitsIfDefined(trait, traitPiece) {
     for (let singleTrait of traits) {
         switch (singleTrait) {
             case 1:
-                traitdescriptions.push('Garrison Unit');
+                traitdescriptions.push(t('Garrison Unit'));
                 break;
             case 2:
-                traitdescriptions.push('Ship Unit');
+                traitdescriptions.push(t('Ship Unit'));
                 break;
             case 4:
-                traitdescriptions.push('Builds:&nbsp;' + data.strings[data.data['Building'][traitPiece]['LanguageNameId']]);
+                traitdescriptions.push(t('Builds') + ':&nbsp;' + data.strings[data.data['Building'][traitPiece]['LanguageNameId']]);
                 break;
-            case 8:
-                traitdescriptions.push('Transforms into:&nbsp;' + data.strings[(data.data['Building'][traitPiece] || data.data['Unit'][traitPiece])['LanguageNameId']]);
+            case 8: {
+                // The second form of some Chronicles units is missing in the data.
+                const form = data.data['Building'][traitPiece] || data.data['Unit'][traitPiece];
+                if (form) {
+                    traitdescriptions.push(t('Transforms into') + ':&nbsp;' + data.strings[form['LanguageNameId']]);
+                }
                 break;
+            }
             case 16:
-                traitdescriptions.push('<abbr title="has auto-scout behaviour if placed at start">Scout Unit</abbr>');
+                traitdescriptions.push(`<abbr title="${t('has auto-scout behaviour if placed at start')}">${t('Scout Unit')}</abbr>`);
                 break;
             default:
-                traitdescriptions.push('Unknown Trait:&nbsp;' + trait);
+                traitdescriptions.push(t('Unknown Trait') + ':&nbsp;' + trait);
         }
     }
-    return traitdescriptions;
+    return traitdescriptions.length > 0 && traitdescriptions;
 }
 
 function getHelpText(name, fullId, helpStringId) {
@@ -345,8 +408,8 @@ function getHelpText(name, fullId, helpStringId) {
     text = text.replace(/<br>/g, '');
     if ((type === 'Unit') && id in data.data.unit_upgrades) {
         text = text.replace(/<p class="helptext__stats">/,
-            '<h3>Upgrade</h3><p class="helptext__upgrade_cost">' + cost(data.data.unit_upgrades[id].Cost)
-            + ' (' + data.data.unit_upgrades[id].ResearchTime + 's)<p><p class="helptext__stats">');
+            '<h3>' + t('Upgrade') + '</h3><p class="helptext__upgrade_cost">' + cost(data.data.unit_upgrades[id].Cost)
+            + ' (' + data.data.unit_upgrades[id].ResearchTime + t('s') + ')<p><p class="helptext__stats">');
     }
     let meta = data.data[type][id];
     if (meta !== undefined) {
@@ -356,50 +419,51 @@ function getHelpText(name, fullId, helpStringId) {
         // The format is ‹static_cost=Gold,200› as with Spies/Treason.
         text = text.replaceAll(/‹static_cost=([^,›]*),([^›]*)›/g, (_, resource, cost) => {
             const className = resource.toLowerCase();
-            return `<span class="cost ${className}" title="${cost} ${resource}">${cost}</span>`;
+            return `<span class="cost ${className}" title="${cost} ${t(resource)}">${cost}</span>`;
         });
         let stats = []
         if (text.match(/‹hp›/)) {
-            stats.push('HP:&nbsp;' + meta.HP);
+            stats.push(t('HP') + ':&nbsp;' + meta.HP);
         }
         if (text.match(/‹attack›/) && meta.Attack > 0) {
-            stats.push('Attack:&nbsp;' + meta.Attack);
+            stats.push(t('Attack') + ':&nbsp;' + meta.Attack);
             displayAttack = true;
         }
         if (text.match(/‹[Aa]rmor›/)) {
-            stats.push('Armor:&nbsp;' + meta.MeleeArmor);
+            stats.push(t('Armor') + ':&nbsp;' + meta.MeleeArmor);
         }
         if (text.match(/‹[Pp]iercearmor›/)) {
-            stats.push('Pierce armor:&nbsp;' + meta.PierceArmor);
+            stats.push(t('Pierce armor') + ':&nbsp;' + meta.PierceArmor);
         }
         if (text.match(/‹garrison›/)) {
-            stats.push('Garrison:&nbsp;' + meta.GarrisonCapacity);
+            stats.push(t('Garrison') + ':&nbsp;' + meta.GarrisonCapacity);
         }
         if (text.match(/‹range›/) && displayAttack) {
-            stats.push('Range:&nbsp;' + meta.Range);
+            stats.push(t('Range') + ':&nbsp;' + meta.Range);
         }
-        stats.push(ifDefinedAndGreaterZero(meta.MinRange, 'Min Range:&nbsp;'));
-        stats.push(ifDefined(meta.LineOfSight, 'Line of Sight:&nbsp;'));
-        stats.push(ifDefined(meta.Speed, 'Speed:&nbsp;'));
-        stats.push(secondsIfDefined(meta.TrainTime, 'Build Time:&nbsp;'));
-        stats.push(secondsIfDefined(meta.ResearchTime, 'Research Time:&nbsp;'));
-        stats.push(ifDefined(meta.FrameDelay, 'Frame Delay:&nbsp;', ranged));
-        stats.push(ifDefinedAndGreaterZero(meta.BlastWidth, 'Blast Radius:&nbsp;'));
+        stats.push(ifDefinedAndGreaterZero(meta.MinRange, t('Min Range') + ':&nbsp;'));
+        stats.push(ifDefined(meta.LineOfSight, t('Line of Sight') + ':&nbsp;'));
+        stats.push(ifDefined(meta.Speed, t('Speed') + ':&nbsp;'));
+        stats.push(secondsIfDefined(meta.TrainTime, t('Build Time') + ':&nbsp;'));
+        stats.push(secondsIfDefined(meta.ResearchTime, t('Research Time') + ':&nbsp;'));
+        stats.push(ifDefined(meta.FrameDelay, t('Frame Delay') + ':&nbsp;', ranged));
+        stats.push(ifDefinedAndGreaterZero(meta.BlastWidth, t('Blast Radius') + ':&nbsp;'));
         stats.push(traitsIfDefined(meta.Trait, meta.TraitPiece));
         stats.push(ifDefinedAndGreaterZero(meta.MaxCharge, chargeText(meta.ChargeType)));
-        stats.push(ifDefinedAndGreaterZero(meta.RechargeRate, 'Recharge Rate:&nbsp;'));
-        stats.push(secondsIfDefined(meta.RechargeDuration, 'Recharge Duration:&nbsp;'));
+        stats.push(ifDefinedAndGreaterZero(meta.RechargeRate, t('Recharge Rate') + ':&nbsp;'));
+        stats.push(secondsIfDefined(meta.RechargeDuration, t('Recharge Duration') + ':&nbsp;'));
         if (displayAttack) {
-            stats.push(secondsIfDefined(meta.AttackDelaySeconds, 'Attack Delay:&nbsp;', ranged));
-            stats.push(secondsIfDefined(meta.ReloadTime, 'Reload Time:&nbsp;'));
+            stats.push(secondsIfDefined(meta.AttackDelaySeconds, t('Attack Delay') + ':&nbsp;', ranged));
+            stats.push(secondsIfDefined(meta.ReloadTime, t('Reload Time') + ':&nbsp;'));
         }
-        stats.push(accuracyIfDefined(meta.AccuracyPercent, 'Accuracy:&nbsp;', ranged));
+        stats.push(accuracyIfDefined(meta.AccuracyPercent, t('Accuracy') + ':&nbsp;', ranged));
         stats.push(repeatableIfDefined(meta.Repeatable));
-        text = text.replace(/<p class="helptext__stats">(.+?)<\/p>/, '<h3>Stats</h3><p>' + stats.filter(Boolean).join(', ') + '<p>')
+        text = text.replace(/<p class="helptext__stats">(.+?)<\/p>/, '<h3>' + t('Stats') + '</h3><p>' + stats.filter(Boolean).join(', ') + '<p>')
     } else {
         console.error('No metadata found for ' + name);
     }
-    return text;
+    // Remove placeholders without data and leftover color markers.
+    return text.replace(/\s*\(‹cost›\)|‹[^›]*›/g, '');
 }
 
 function getAdvancedStats(name, fullId) {
@@ -409,8 +473,8 @@ function getAdvancedStats(name, fullId) {
     let meta = data.data[entitytype][id];
     let text = ''
     if (meta !== undefined) {
-        text += arrayIfDefinedAndNonEmpty(meta.Attacks, '<h3>Attacks</h3>');
-        text += arrayIfDefinedAndNonEmpty(meta.Armours, '<h3>Armours</h3>');
+        text += arrayIfDefinedAndNonEmpty(meta.Attacks, '<h3>' + t('Attacks') + '</h3>');
+        text += arrayIfDefinedAndNonEmpty(meta.Armours, '<h3>' + t('Armours') + '</h3>');
     } else {
         console.error('No metadata found for ' + name + ' (fullId=' + fullId + ')');
     }
@@ -435,7 +499,7 @@ function createXRefBadges() {
 
         let xRefImage = document.createElement('img');
 
-        xRefImage.src = `/img/Civs/${civ.toLowerCase()}.png`;
+        xRefImage.src = `${SITE_ROOT}img/Civs/${civ.toLowerCase()}.png`;
         xRefImage.title = data.strings[data.civs[civ].name_string_id];
         xRefImage.id = `xRef__badge__${civ}`;
         xRefImage.classList.add('xRef__badge')
@@ -488,7 +552,7 @@ function ifDefined(value, prefix, alwaysDisplay = true) {
 
 function secondsIfDefined(value, prefix, alwaysDisplay = true) {
     if (value !== undefined && (alwaysDisplay || value > 0)) {
-        return ' ' + prefix + toMaxFixed2(value) + 's';
+        return ' ' + prefix + toMaxFixed2(value) + t('s');
     }
     return '';
 }
@@ -516,7 +580,7 @@ function arrayIfDefinedAndNonEmpty(attacks, prefix) {
         const strings = [];
         for (let attack of attacks) {
             const amount = attack['Amount'];
-            const clazz = attackAndArmorClasses[attack['Class']];
+            const clazz = t(attackAndArmorClasses[attack['Class']]);
             strings.push(`${amount} (${clazz})`);
         }
         return prefix + '<p>' + strings.join(', ') + '</p>';
@@ -526,7 +590,7 @@ function arrayIfDefinedAndNonEmpty(attacks, prefix) {
 
 function repeatableIfDefined(value) {
     if (value !== undefined) {
-        return value ? 'Repeatable' : 'Not Repeatable';
+        return t(value ? 'Repeatable' : 'Not Repeatable');
     }
     return '';
 }
@@ -534,16 +598,16 @@ function repeatableIfDefined(value) {
 function cost(cost_object) {
     let value = '';
     if ('Food' in cost_object) {
-        value += `<span class="cost food" title="${cost_object.Food} Food">${cost_object.Food}</span>`;
+        value += `<span class="cost food" title="${cost_object.Food} ${t('Food')}">${cost_object.Food}</span>`;
     }
     if ('Wood' in cost_object) {
-        value += `<span class="cost wood" title="${cost_object.Wood} Wood">${cost_object.Wood}</span>`;
+        value += `<span class="cost wood" title="${cost_object.Wood} ${t('Wood')}">${cost_object.Wood}</span>`;
     }
     if ('Gold' in cost_object) {
-        value += `<span class="cost gold" title="${cost_object.Gold} Gold">${cost_object.Gold}</span>`;
+        value += `<span class="cost gold" title="${cost_object.Gold} ${t('Gold')}">${cost_object.Gold}</span>`;
     }
     if ('Stone' in cost_object) {
-        value += `<span class="cost stone" title="${cost_object.Stone} Stone">${cost_object.Stone}</span>`;
+        value += `<span class="cost stone" title="${cost_object.Stone} ${t('Stone')}">${cost_object.Stone}</span>`;
     }
     return value;
 }
@@ -568,7 +632,7 @@ function create_building_index(treeData) {
         ++count;
         let img = document.createElement('img');
         img.id = 'building_index_' + building.id + '_img';
-        img.src = '/img/Building/' + building.picture_index + '.png';
+        img.src = SITE_ROOT + 'img/Building/' + building.picture_index + '.png';
         img.style.height = '24px';
         img.style.width = '24px';
         let td = document.createElement('td');
@@ -834,7 +898,15 @@ function civ(civName) {
 
         create_building_index(treeData);
 
-        const tree_width = startX + PADDING_BETWEEN_COLUMNS;
+        const techtreeElement = document.getElementById('techtree');
+        let tree_width = startX + PADDING_BETWEEN_COLUMNS;
+        if (isRtl()) {
+            // Mirror the tree, so that it starts at the right edge.
+            tree_width = Math.max(tree_width, techtreeElement.clientWidth);
+            for (const item of Object.values(index)) {
+                item.x = tree_width - item.x - element_height;
+            }
+        }
 
 
         const draw = SVG().addTo('#techtree').id('root').size(tree_width, tree_height)
@@ -858,12 +930,12 @@ function civ(civName) {
         let icon_height = Math.min(row_height / 2, 112);
         let icon_width = 112;
         let vertical_spacing = (row_height - icon_height) / 2 - 10;
-        let margin_left = 20;
+        let margin_left = isRtl() ? tree_width - icon_width - 20 : 20;
         let image_urls = AGE_IMAGES[data.civs[civName].era];
         let age_names = getAgeNames(data.civs[civName].era);
         for (let i = 0; i < image_urls.length; i++) {
             let age_image_group = draw.group().click(hideHelp);
-            let age_image = age_image_group.image('/img/Ages/' + image_urls[i])
+            let age_image = age_image_group.image(SITE_ROOT + 'img/Ages/' + image_urls[i])
                 .size(icon_width, icon_height)
                 .x(margin_left)
                 .y(row_height * i + vertical_spacing);
@@ -895,6 +967,8 @@ function civ(civName) {
             drawItem(building, element_height, tree_height, draw);
             drawGrid(building, element_height, tree_height, draw, index);
         }
+
+        techtreeElement.scrollLeft = isRtl() ? techtreeElement.scrollWidth : 0;
     });
 }
 
@@ -921,11 +995,11 @@ function drawItem(itemToDraw, element_height, tree_height, draw) {
         .font({size: 9, weight: 'bold'})
         .attr({fill: '#ffffff', opacity: 0.95, 'text-anchor': 'middle', id: itemToDraw.id + '_text'})
         .cx(itemToDraw.x + element_height / 2)
-        .y(itemToDraw.y + element_height / 1.5);
+        .y(itemToDraw.y + element_height / (isRtl() ? 1.6 : 1.5));
     const image_placeholder = item.rect(element_height * 0.6, element_height * 0.6)
         .attr({fill: '#000000', opacity: 0.5, id: itemToDraw.id + '_imgph'})
         .move(itemToDraw.x + element_height * 0.2, itemToDraw.y);
-    const prefix = '/img/';
+    const prefix = SITE_ROOT + 'img/';
     const imgPrefix = prefix + itemToDraw.use_type + '/';
     const image = item.image(imgPrefix + itemToDraw.picture_index + '.png')
         .size(element_height * 0.6, element_height * 0.6)
@@ -1056,10 +1130,11 @@ function main() {
             doVerticalScroll = false;
         }
         if (doVerticalScroll && techtreeDoesNotHaveScrollbar() && shiftKeyIsNotPressed(e)) {
+            const forward = isRtl() ? -150 : 150;
             if (e.deltaY > 0) {
-                techtreeElement.scrollLeft += 150;
+                techtreeElement.scrollLeft += forward;
             } else if (e.deltaY < 0) {
-                techtreeElement.scrollLeft -= 150;
+                techtreeElement.scrollLeft -= forward;
             }
         }
     });

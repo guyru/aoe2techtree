@@ -319,3 +319,103 @@ a.inverted {
 .cost.stone:after {
     content: url("img/stone.png");
 }
+
+.credits[lang="he"],
+html[lang="he"] .credits[lang="en"] {
+    display: none;
+}
+
+html[lang="he"] .credits[lang="he"] {
+    display: block;
+}
+
+.history-link {
+    display: block;
+    margin: .5rem 0;
+    padding: .4rem .6rem;
+    border-radius: 4px;
+    background-color: #4d3617;
+    font-weight: bold;
+    text-align: center;
+    text-decoration: none;
+}
+
+.history-link,
+.history-link:hover,
+.history-link:visited,
+.history-link:active {
+    color: #fff;
+}
+
+.history-link:hover,
+.history-link:focus {
+    background-color: #72604a;
+}
+
+.history-link[hidden] {
+    display: none;
+}
+
+/* Right-to-left layout. Merriweather has no Hebrew letters, and small serif letters are hard to read. */
+html[dir="rtl"] body,
+html[dir="rtl"] select,
+html[dir="rtl"] tspan,
+html[dir="rtl"] #helptext h3,
+html[dir="rtl"] #helptext summary {
+    font-family: 'Noto Sans Hebrew', 'Arial Hebrew', 'Segoe UI', Arial, sans-serif;
+}
+
+html[dir="rtl"] body {
+    font-size: 11pt;
+}
+
+html[dir="rtl"] #civinfo,
+html[dir="rtl"] #helptext {
+    font-size: 11pt;
+}
+
+/* The tree is positioned with coordinates from the left; main.js mirrors these. */
+html[dir="rtl"] #techtree {
+    direction: ltr;
+    border-left: none;
+    border-right: 6px solid #4d3617;
+}
+
+html[dir="rtl"] #helptext,
+html[dir="rtl"] #techtree text {
+    direction: rtl;
+}
+
+html[dir="rtl"] #helptext h3 {
+    float: right;
+    margin: 2px 0 0 10px;
+}
+
+html[dir="rtl"] #helptext #helptext__x_ref h3 {
+    float: none;
+}
+
+html[dir="rtl"] #civselect {
+    margin-right: 0;
+    margin-left: 1rem;
+}
+
+html[dir="rtl"] .locale-switcher:after {
+    right: auto;
+    left: 8px;
+}
+
+html[dir="rtl"] .locale-switcher select {
+    float: left;
+    padding: 0 3px 0 20px;
+}
+
+html[dir="rtl"] .cost {
+    padding-left: 0;
+    padding-right: .25em;
+}
+
+html[dir="rtl"] .cost:after {
+    padding-left: 0;
+    padding-right: 2px;
+}

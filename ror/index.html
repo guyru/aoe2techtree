@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
 
 <head>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="../style.css">
     <script defer src="../js/svg.min.js"></script>
     <script defer src="js/techtree.js"></script>
+    <script defer src="../js/translations.js"></script>
     <script defer src="js/main.js"></script>
 </head>
 
@@ -42,6 +43,7 @@
                     </select>
                     <img id="civlogo" height="81" width="81" data-transparent="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" alt="">
                 </div>
+                <a id="civhistory" class="history-link" data-i18n="Read the history" hidden></a>
                 <p id="civtext"></p>
             </div>
             <div class="buildingindex">
@@ -58,13 +60,34 @@
                 <select id="localeselect" onchange="changeLocale()">
                 </select>
             </div>
-            <div class="credits">
+            <div class="credits" lang="he">
+                <p>
+                    גרסה: Age of Empires II RoR, עדכון <a href="https://www.ageofempires.com/news/age-of-empires-ii-definitive-edition-update-162286/" target="_blank" rel="nofollow">162286</a>
+                    |
+                    <a href="../history.html">כל הסיפורים ההיסטוריים</a>
+                    |
+                    <a href="../">» עץ הטכנולוגיות הראשי</a>
+                    |
+                    <a href="../chronicles/">Chronicles</a>
+                </p>
+                <p>
+                    גרסה עברית שמבוססת על <a href="https://aoe2techtree.net">aoe2techtree</a> של <a href="https://siegeengineers.org" rel="author">Siege Engineers</a>
+                    (<a href="https://github.com/SiegeEngineers/aoe2techtree" target="_blank">קוד המקור</a>).
+                    התרגום והסיפורים ההיסטוריים נוספו בגרסה הזאת.
+                </p>
+                <p>
+                    Age of Empires II &copy; Microsoft Corporation.<br>
+                    האתר נוצר לפי <bdi>"<a href="https://www.xbox.com/en-us/developers/rules" rel="nofollow">Game Content Usage Rules</a>"</bdi> של Microsoft,
+                    בעזרת חומרים מהמשחק, ואינו קשור ל־Microsoft או נתמך על ידה.
+                </p>
+            </div>
+            <div class="credits" lang="en">
                 <p>
                 Version: Age of Empires II RoR Update <a href="https://www.ageofempires.com/news/age-of-empires-ii-definitive-edition-update-162286/" target="_blank" title="Changelog" rel="nofollow">162286</a>
                     |
-                    <a href="/">» DE</a>
+                    <a href="../">» DE</a>
                     |
-                    <a href="/chronicles">» Chronicles</a>
+                    <a href="../chronicles/">» Chronicles</a>
                 </p>
                 <p>
                     A project by <a href="https://siegeengineers.org" rel="author" class="has-text-grey">Siege Engineers</a>.
@@ -88,11 +111,12 @@
         <div id="techtree">
             <div id="helptext">
                 <div id="helptext__content"></div>
+                <a id="helptext__history" class="history-link" data-i18n="Read the history" hidden></a>
                 <details id="advanced-stats">
-                    <summary>Advanced Stats</summary>
+                    <summary data-i18n="Advanced Stats">Advanced Stats</summary>
                     <div id="helptext__advanced_stats"></div>
                     <div id="helptext__x_ref">
-                        <h3>Civilizations</h3>
+                        <h3 data-i18n="Civilizations">Civilizations</h3>
                         <div id="helptext__x_ref__container"></div>
                     </div>
                 </details>
